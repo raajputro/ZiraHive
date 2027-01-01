@@ -1,0 +1,51 @@
+==> api.log <==
+INFO:     Started server process [6870]
+INFO:     Waiting for application startup.
+2027-01-01 10:35:55,531 INFO alembic.runtime.plugins: setup plugin alembic.autogenerate.schemas
+2027-01-01 10:35:55,531 INFO alembic.runtime.plugins: setup plugin alembic.autogenerate.tables
+2027-01-01 10:35:55,531 INFO alembic.runtime.plugins: setup plugin alembic.autogenerate.types
+2027-01-01 10:35:55,532 INFO alembic.runtime.plugins: setup plugin alembic.autogenerate.constraints
+2027-01-01 10:35:55,532 INFO alembic.runtime.plugins: setup plugin alembic.autogenerate.defaults
+2027-01-01 10:35:55,532 INFO alembic.runtime.plugins: setup plugin alembic.autogenerate.comments
+2027-01-01 10:35:55,532 INFO alembic.runtime.plugins: setup plugin alembic.ext.checkconstraint_byname
+2027-01-01 10:35:55,604 INFO app.services.libraries: found category Animation (mixed) at /home/runner/work/ZiraHive/ZiraHive/ci-media/Animation
+2027-01-01 10:35:55,605 INFO app.services.libraries: found category Audiobooks (audiobooks) at /home/runner/work/ZiraHive/ZiraHive/ci-media/Audiobooks
+2027-01-01 10:35:55,605 INFO app.services.libraries: found category Bangla Movies (movies) at /home/runner/work/ZiraHive/ZiraHive/ci-media/Bangla Movies
+2027-01-01 10:35:55,605 INFO app.services.libraries: found category Comics (comics) at /home/runner/work/ZiraHive/ZiraHive/ci-media/Comics
+2027-01-01 10:35:55,605 INFO app.services.libraries: found category Ebooks (books) at /home/runner/work/ZiraHive/ZiraHive/ci-media/Ebooks
+2027-01-01 10:35:55,605 INFO app.services.libraries: found category English Movies (movies) at /home/runner/work/ZiraHive/ZiraHive/ci-media/English Movies
+2027-01-01 10:35:55,606 INFO app.services.libraries: found category Hindi Movies (movies) at /home/runner/work/ZiraHive/ZiraHive/ci-media/Hindi Movies
+2027-01-01 10:35:55,606 INFO app.services.libraries: found category Music (music) at /home/runner/work/ZiraHive/ZiraHive/ci-media/Music
+2027-01-01 10:35:55,606 INFO app.services.libraries: found category Web Series (shows) at /home/runner/work/ZiraHive/ZiraHive/ci-media/Web Series
+2027-01-01 10:35:55,618 INFO zirahive: ZiraHive 1.0.0 ready (data: /home/runner/work/ZiraHive/ZiraHive/ci-data)
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:59184 - "GET /api/health HTTP/1.1" 200 OK
+
+==> worker.log <==
+10:35:54: Starting worker for 17 functions: process_asset, scan_library, make_offline_copy, offsite_backup, offsite_check, extract_text, text_backfill, ai_photo, doc_chunks, transcribe, ai_backfill, photo_quality, cron:nightly, cron:disk_check, cron:party_reminders, cron:backup_if_due, cron:weekly_check
+10:35:54: redis_version=7.4.12 mem_usage=1.01M clients_connected=1 db_keys=0
+10:35:55:   0.09s → c0d9dcf63f784733a8e264ff880ba847:scan_library('03d273beba054dd69b2de73cc1e13094')
+10:35:55:   0.12s → db8dafb0de9543049ee1c1fcd06a0ff8:scan_library('a44afc2d56d44af2ad5ac484e1c35016')
+10:35:55:   0.12s → 122c40df264d4afca764565be94162f9:scan_library('4e1a0d67aacf40f7933772aada890b31')
+10:35:55:   0.12s → 25986ceb354442ac80b0a817574837c1:scan_library('ac3f36381c0347ab9564a6148dac1d33')
+10:35:56:   0.40s ← c0d9dcf63f784733a8e264ff880ba847:scan_library ● {'added': 2, 'updated': 0, 'missing': 0, 'total': 2}
+10:35:56:   0.60s → c89629d0893d410296c717f46b11d87a:scan_library('22f6f22ee2ca4aa48ec0b4a26be1c73b')
+10:35:56:   0.59s ← 25986ceb354442ac80b0a817574837c1:scan_library ● {'added': 4, 'updated': 0, 'missing': 0, 'total': 4}
+10:35:56:   0.64s ← 122c40df264d4afca764565be94162f9:scan_library ● {'added': 2, 'updated': 0, 'missing': 0, 'total': 2}
+10:35:56:   0.20s ← c89629d0893d410296c717f46b11d87a:scan_library ● {'added': 5, 'updated': 0, 'missing': 0, 'total': 5}
+10:35:56:   0.79s ← db8dafb0de9543049ee1c1fcd06a0ff8:scan_library ● {'added': 3, 'updated': 0, 'missing': 0, 'total': 3}
+10:35:56:   1.09s → 04231896ec804f10af06124eddd9ee06:scan_library('8b2a4da5cdb243d2bc6981269b200aad')
+10:35:56:   1.09s → 2e278edd0ac149ff976099cc1d9332a6:scan_library('38cfbd61da904050b311d22810b08c81')
+10:35:56:   1.10s → 19a2c7060a574ef4abdf911e31eb55da:scan_library('76281f36357f4cd2acbff504edabaa14')
+10:35:56:   1.11s → 1fe465c0b4c24e688e778928b4ee3dfc:scan_library('bdec7f08462b4c48846ecaf579682ff0')
+10:35:56:   0.18s ← 1fe465c0b4c24e688e778928b4ee3dfc:scan_library ● {'added': 6, 'updated': 0, 'missing': 0, 'total': 6, 'added_albums': 3, 'duplic…
+10:35:57:   0.31s ← 2e278edd0ac149ff976099cc1d9332a6:scan_library ● {'added': 1, 'updated': 0, 'missing': 0, 'total': 1}
+10:35:57:   0.52s ← 04231896ec804f10af06124eddd9ee06:scan_library ● {'added': 2, 'updated': 0, 'missing': 0, 'total': 2}
+10:35:57:   0.97s ← 19a2c7060a574ef4abdf911e31eb55da:scan_library ● {'added': 4, 'updated': 0, 'missing': 0, 'total': 4}
+10:36:05:   1.00s → cron:party_reminders()
+10:36:05:   0.03s ← cron:party_reminders ● 
+
+==> web.log <==
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m4173[22m/[39m
+[2m  [32m➜[39m  [1mNetwork[22m[2m: use [22m[1m--host[22m[2m to expose[22m
