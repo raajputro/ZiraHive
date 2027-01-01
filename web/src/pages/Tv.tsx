@@ -1,7 +1,7 @@
 // Live TV: an IPTV subscription (Xtream Codes) with channels and a programme guide, movies and
 // series, laid out like Televizo / IPTV Smarters. Video always comes through the ZiraHive server.
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { nativeApp, onPlayerClosed } from "../native";
+import { nativeApp, onPlayerClosed, onPlayerZap } from "../native";
 import { Link, NavLink, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import Hls from "hls.js";
 import { ChevronLeft, Maximize, Pencil, Play, Plus, RefreshCw, Search, Settings2, Star, Trash2 } from "lucide-react";
@@ -285,6 +285,7 @@ function LiveTab({ source }: { source: string }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  useEffect(() => onPlayerZap((step) => zapRef.current(step)), []);  // the same, from the app's player
   const allCount = cats?.reduce((n, c) => n + c.count, 0);
 
   return (
@@ -366,7 +367,7 @@ function LivePlayer({ source, channel, isFav, onFav, onZap }: {
     return () => { window.removeEventListener("pagehide", leave); leave(); };
   }, []);
   // the app's player closed: free the provider connection
-  useEffect(() => onPlayerClosed((r) => { if (r.key === "tv-live") stopWatching(); }), []);
+  useEffect(() => onPlayerClosed((r) => { if (r.key === "tv-live" && !r.replaced) stopWatching(); }), []);
 
   useEffect(() => {
     setEpg([]);

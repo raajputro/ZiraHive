@@ -11,12 +11,15 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Icon
+import android.graphics.drawable.StateListDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -66,6 +69,7 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var view: PlayerView
     private lateinit var titleBar: LinearLayout
     private lateinit var titleText: TextView
+    private lateinit var hint: TextView
     private var player: ExoPlayer? = null
     private var spec = JSONObject()
     private var saver: Job? = null
@@ -73,6 +77,15 @@ class PlayerActivity : AppCompatActivity() {
     private var closing = false
     private var reported = false
     private var usedFallback = false
+
+    // the remote control (see dispatchKeyEvent)
+    private var heldKey = 0
+    private var seekTarget: Long? = null
+    private val commitSeek = Runnable {
+        seekTarget?.let { player?.seekTo(it) }
+        seekTarget = null
+    }
+    private val hideHint = Runnable { hint.visibility = View.GONE }
 
     private val pipControls = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -110,7 +123,7 @@ class PlayerActivity : AppCompatActivity() {
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         titleBar.addView(titleText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        if (supportsPip()) {
+        if (supportsPip() && !isTv()) {
             titleBar.addView(ImageButton(this).apply {
                 setImageResource(R.drawable.ic_pip)
                 setBackgroundColor(Color.TRANSPARENT)
@@ -119,7 +132,17 @@ class PlayerActivity : AppCompatActivity() {
             }, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
         root.addView(titleBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+        hint = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 22f
+            setPadding(dp(20), dp(10), dp(20), dp(10))
+            background = GradientDrawable().apply { setColor(0xB0000000.toInt()); cornerRadius = dp(24).toFloat() }
+            visibility = View.GONE
+        }
+        root.addView(hint, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(64) })
         setContentView(root)
+        if (isTv()) markFocus(view)
         immersive()
 
         ContextCompat.registerReceiver(this, pipControls, IntentFilter(ACTION_TOGGLE), ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -129,7 +152,7 @@ class PlayerActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // something else was chosen while this one played (also from the floating window)
-        reportAndSave()
+        reportAndSave(replaced = true)
         load(intent.getStringExtra(EXTRA_SPEC))
     }
 
@@ -138,6 +161,8 @@ class PlayerActivity : AppCompatActivity() {
         reported = false
         usedFallback = false
         if (!spec.has("url") && !spec.has("playlist")) { finish(); return }
+        view.removeCallbacks(commitSeek)
+        seekTarget = null
         player?.release()
 
         val base = Server.home(this) ?: ""
@@ -155,6 +180,10 @@ class PlayerActivity : AppCompatActivity() {
             .setHandleAudioBecomingNoisy(true)
             .build()
         player = p
+        // Live: up / down change the channel, so the controls don't open by themselves and take those keys
+        view.controllerAutoShow = !(isLive() && isTv())
+        view.setShowRewindButton(!isLive())
+        view.setShowFastForwardButton(!isLive())
         view.player = p
 
         val items = mutableListOf<MediaItem>()
@@ -207,6 +236,7 @@ class PlayerActivity : AppCompatActivity() {
         titleText.text = items[index].mediaMetadata.title ?: ""
         p.prepare()
         p.playWhenReady = true
+        if (isLive() && isTv()) showHint(titleText.text, 3000)
         startSaving()
     }
 
@@ -272,7 +302,7 @@ class PlayerActivity : AppCompatActivity() {
 
     /** Where we stopped, for the web page (it remembers IPTV positions itself) and the server.
      *  Once per title: when it ends, is closed, or something else is chosen. */
-    private fun reportAndSave(finished: Boolean = false) {
+    private fun reportAndSave(finished: Boolean = false, replaced: Boolean = false) {
         val p = player ?: return
         if (reported) return
         reported = true
@@ -282,8 +312,134 @@ class PlayerActivity : AppCompatActivity() {
             .put("duration", if (p.duration > 0) p.duration / 1000.0 else JSONObject.NULL)
             .put("index", p.currentMediaItemIndex)
             .put("finished", finished)
+            .put("replaced", replaced)
             .put("mediaId", spec.optString("mediaId").ifBlank { JSONObject.NULL })
             .put("key", spec.optString("key").ifBlank { JSONObject.NULL }))
+    }
+
+    // ------------------------------------------------------------- remote control and keyboard
+
+    private fun isTv() = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+        (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
+
+    /**
+     * Handled here rather than in the player view, which only sees keys while something in it has
+     * the focus (and on a TV nothing has, at first).
+     *
+     * Controls hidden: OK pauses / plays, left and right skip, up and down change the channel (live)
+     * or open the controls. Controls open: the arrows move between the buttons, Back closes them.
+     * The remote's own media and channel keys work in both.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (isInPip()) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_UP && event.keyCode == heldKey) { heldKey = 0; return true }
+        if (event.action == KeyEvent.ACTION_DOWN && onRemoteKey(event.keyCode, event.repeatCount)) {
+            heldKey = event.keyCode  // the release belongs to this press: don't let a button see it
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun onRemoteKey(key: Int, repeat: Int): Boolean {
+        val p = player ?: return false
+        val first = repeat == 0
+        when (key) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_SPACE -> { if (first) togglePlay(p); return true }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { p.play(); return true }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> { p.pause(); return true }
+            KeyEvent.KEYCODE_MEDIA_STOP -> { finish(); return true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { skip(p, 1, repeat); return true }
+            KeyEvent.KEYCODE_MEDIA_REWIND -> { skip(p, -1, repeat); return true }
+            KeyEvent.KEYCODE_MEDIA_NEXT -> { if (first) { if (isLive()) zap(1) else p.seekToNextMediaItem() }; return true }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { if (first) { if (isLive()) zap(-1) else p.seekToPrevious() }; return true }
+        }
+        if (isLive()) when (key) {
+            KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> { if (first) zap(1); return true }
+            KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> { if (first) zap(-1); return true }
+        }
+
+        if (view.isControllerFullyVisible) {
+            if (key == KeyEvent.KEYCODE_BACK && isTv()) { view.hideController(); return true }
+            if (!isArrowOrOk(key)) return false
+            view.showController()  // stay open while it's being used
+            val chosen = currentFocus
+            if (chosen == null || chosen is ViewGroup) { focusPlay(); return true }  // no button yet
+            return false  // Android moves the focus / presses the button
+        }
+        when (key) {
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> if (first) {
+                if (!isLive()) togglePlay(p)
+                if (isLive() || !p.playWhenReady) openControls()
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> skip(p, -1, repeat)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> skip(p, 1, repeat)
+            KeyEvent.KEYCODE_DPAD_UP -> if (first) { if (isLive()) zap(-1) else openControls() }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (first) { if (isLive()) zap(1) else openControls() }
+            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> if (first) openControls()
+            else -> return false
+        }
+        return true
+    }
+
+    private fun isArrowOrOk(key: Int) = key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER ||
+        key == KeyEvent.KEYCODE_NUMPAD_ENTER || key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT ||
+        key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN
+
+    private fun togglePlay(p: Player) {
+        if (p.playbackState == Player.STATE_IDLE) p.prepare()  // it had stopped on an error: try again
+        if (p.playWhenReady) p.pause() else p.play()
+        showHint(if (p.playWhenReady) "▶" else "❚❚")
+    }
+
+    private fun openControls() {
+        view.showController()
+        view.post { focusPlay() }
+    }
+
+    private fun focusPlay() {
+        view.findViewById<View>(androidx.media3.ui.R.id.exo_play_pause)?.requestFocus()
+    }
+
+    /** The web page has the channel list: it picks the neighbour and starts it here (onNewIntent). */
+    private fun zap(step: Int) {
+        PlayerEvents.zap?.invoke(step)
+    }
+
+    /** 10 seconds a press, faster when held. The jump itself waits for the last press, so the server
+     *  isn't asked to convert every spot on the way. */
+    private fun skip(p: Player, direction: Int, repeat: Int) {
+        if (isLive() || !p.isCurrentMediaItemSeekable) { if (repeat == 0) openControls(); return }
+        val step = if (repeat > 30) 60_000L else if (repeat > 10) 30_000L else 10_000L
+        val end = if (p.duration > 0) maxOf(0L, p.duration - 1000) else Long.MAX_VALUE
+        val to = ((seekTarget ?: p.currentPosition) + direction * step).coerceIn(0L, end)
+        seekTarget = to
+        view.removeCallbacks(commitSeek)
+        view.postDelayed(commitSeek, 400)
+        showHint((if (direction > 0) "▶▶  " else "◀◀  ") + clock(to) + (if (p.duration > 0) " / " + clock(p.duration) else ""), 1500)
+    }
+
+    private fun clock(ms: Long): String {
+        val s = ms / 1000
+        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+    }
+
+    private fun showHint(text: CharSequence, ms: Long = 1000) {
+        hint.text = text
+        hint.visibility = View.VISIBLE
+        hint.removeCallbacks(hideHint)
+        hint.postDelayed(hideHint, ms)
+    }
+
+    /** From the sofa you have to see which button is chosen: a light ring behind it. */
+    private fun markFocus(v: View) {
+        if (v is ImageButton) v.foreground = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), GradientDrawable().apply {
+                setColor(0x40FFFFFF)
+                setStroke(dp(2), Color.WHITE)
+                cornerRadius = dp(8).toFloat()
+            })
+        }
+        if (v is ViewGroup) for (i in 0 until v.childCount) markFocus(v.getChildAt(i))
     }
 
     // ------------------------------------------------------------- floating window
@@ -331,6 +487,7 @@ class PlayerActivity : AppCompatActivity() {
         super.onPictureInPictureModeChanged(inPip, newConfig)
         view.useController = !inPip
         titleBar.visibility = if (inPip) View.GONE else View.VISIBLE
+        if (inPip) hint.visibility = View.GONE
         if (!inPip && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             // the floating window was closed (dragged away / X)
             close()
@@ -358,6 +515,7 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         saver?.cancel()
+        view.removeCallbacks(commitSeek)
         try { unregisterReceiver(pipControls) } catch (e: Exception) { }
         player?.release()
         player = null

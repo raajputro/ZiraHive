@@ -188,6 +188,9 @@ class MainActivity : AppCompatActivity() {
         })
 
         PlayerEvents.listener = { result -> deliverPlayerResult(result) }
+        PlayerEvents.zap = { step ->
+            web.post { web.evaluateJavascript("window.dispatchEvent(new CustomEvent('zirahive:player-zap', {detail: $step}))", null) }
+        }
         if (savedInstanceState != null) web.restoreState(savedInstanceState) else start(intent.getStringExtra(EXTRA_PATH))
     }
 
@@ -215,6 +218,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         if (PlayerEvents.listener != null) PlayerEvents.listener = null
+        PlayerEvents.zap = null
         if (::web.isInitialized) web.destroy()
         super.onDestroy()
     }

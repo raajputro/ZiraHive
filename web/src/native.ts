@@ -23,6 +23,8 @@ export interface NativePlaySpec {
 export interface PlayerClosed {
   position: number; duration: number | null; index: number; finished: boolean;
   mediaId: string | null; key: string | null;
+  /** Something else started in the player, instead of it closing. */
+  replaced?: boolean;
 }
 
 interface Bridge {
@@ -75,4 +77,11 @@ export function onPlayerClosed(fn: (r: PlayerClosed) => void): () => void {
   const handler = (e: Event) => fn((e as CustomEvent<PlayerClosed>).detail);
   window.addEventListener("zirahive:player-closed", handler);
   return () => window.removeEventListener("zirahive:player-closed", handler);
+}
+
+/** The TV remote's channel keys, pressed in the app's player: 1 is the next channel, -1 the one before. */
+export function onPlayerZap(fn: (step: number) => void): () => void {
+  const handler = (e: Event) => fn((e as CustomEvent<number>).detail);
+  window.addEventListener("zirahive:player-zap", handler);
+  return () => window.removeEventListener("zirahive:player-zap", handler);
 }
